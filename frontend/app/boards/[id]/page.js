@@ -25,7 +25,7 @@ function Pin({ pin, onChange, onRemove }) {
 
   return (
     <figure className="pin">
-      {pin.image_url ? <img src={pin.image_url} alt={pin.title} loading="lazy" referrerPolicy="no-referrer" /> : <div className="noimg">No image available</div>}
+      {pin.image_url ? <img src={imgSrc(pin.image_url)} alt={pin.title} loading="lazy" /> : <div className="noimg">No image available</div>}
       <figcaption>
         <strong>{pin.title}</strong>
         {pin.artist && <span className="muted">{pin.artist}</span>}

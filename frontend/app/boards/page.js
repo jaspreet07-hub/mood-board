@@ -51,7 +51,7 @@ export default function Boards() {
         {boards?.map((b) => (
           <div key={b.id} className="board">
             <Link href={`/boards/${b.id}`} className="cover">
-              {b.cover ? <img src={b.cover} alt="" referrerPolicy="no-referrer"/> : <span className="muted">Empty</span>}
+              {b.cover ? <img src={imgSrc(b.cover)} alt=""/> : <span className="muted">Empty</span>}
             </Link>
             <div className="meta">
               <Link href={`/boards/${b.id}`}><strong>{b.title}</strong></Link>
