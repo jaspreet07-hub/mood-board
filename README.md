@@ -1,91 +1,84 @@
 # Mood Board
 
-Search the Art Institute of Chicago collection, pin artworks to your own boards, and add notes.
-Built for the XDE Studios full stack assessment.
+A small web app where you search the Art Institute of Chicago's collection, pin artworks onto your own boards, and add notes to them. I built it for the XDE Studios Full Stack Developer Intern assessment.
 
-- **Live app:** `<FRONTEND_URL>`  ·  **API:** `<API_URL>`  ·  **Demo login:** `demo@moodboard.dev` / `Demo@1234`
-- Note: the API is on Render's free tier and sleeps when idle. The first request after a pause can take ~30–50 seconds.
+- Live app: https://mood-board-blue.vercel.app
+- API: https://mood-board-skbg.onrender.com
+- Repo: https://github.com/jaspreet07-hub/mood-board
+- Demo login: demo@moodboard.dev / Demo@1234
 
-## Architecture
+The API runs on Render's free plan, so it sleeps when idle. The first request after a quiet spell can take about 50 seconds. Opening `/health` first wakes it up.
 
-```
-Browser (Next.js, Vercel) ──JSON + Bearer JWT──▶ FastAPI (Render) ──SQL──▶ PostgreSQL (Supabase/Neon)
-                                                      └──HTTPS──▶ Art Institute of Chicago API
-```
-- The browser never calls the external API. `GET /search` on the backend calls it, trims the response
-  to `{external_id, title, artist, image_url}`, and paginates (12 per page, max 50 pages).
-- Auth: bcrypt-hashed passwords, JWT (HS256, 7 days) sent as `Authorization: Bearer`.
-- Authorisation: every board/pin query is scoped by the token's `user_id` in SQL.
-- Errors are always `{"error": "message"}`.
+## How it works
 
-## Run locally
+The frontend is Next.js on Vercel. It connects to a FastAPI backend on Render, which connects to a PostgreSQL database on Supabase. The backend is also the only thing that communicates with the Art Institute API, so the browser never calls it directly. Search results are trimmed to the few fields the frontend needs.
 
-Prerequisites: Python 3.11+, Node 18+, a Postgres database (a free Supabase or Neon project works).
+Passwords are hashed with bcrypt and sessions are JWTs sent in the `Authorization` header. Every board and pin query is filtered by the user id from the token, so you can only see and change your own. All errors come back as `{"error": "message"}`.
+
+## Running it locally
+
+You'll need Python 3.11+, Node 18+ and a Postgres database (a free Supabase or Neon project works).
+
+Backend:
 
 ```bash
-# Backend
 cd backend
-python -m venv venv && source venv/bin/activate     # Windows: venv\Scripts\activate
+python -m venv venv
+venv\Scripts\activate
 pip install -r requirements.txt
-cp .env.example .env                                # fill in DATABASE_URL and JWT_SECRET
-python migrate.py                                   # applies schema.sql
-python seed.py                                      # optional: demo account with sample pins
-uvicorn main:app --reload --port 8000
-
-# Frontend (new terminal)
-cd frontend
-cp .env.example .env.local
-npm install && npm run dev                          # http://localhost:3000
+copy .env.example .env
 ```
 
-## API
+Fill in `.env` with `DATABASE_URL` (ending in `?sslmode=require`), `JWT_SECRET` and `CORS_ORIGINS` (`http://localhost:3000`). Then:
 
-| Method | Path | Auth | Purpose | Success |
-|---|---|---|---|---|
-| POST | `/auth/register` | no | Create account, returns token | 201 |
-| POST | `/auth/login` | no | Log in, returns token | 200 |
-| GET | `/boards` | yes | List my boards (pin count + cover) | 200 |
-| POST | `/boards` | yes | Create board | 201 |
-| GET | `/boards/{id}` | yes | Board with its pins | 200 |
-| PUT | `/boards/{id}` | yes | Update title/description | 200 |
-| DELETE | `/boards/{id}` | yes | Delete board and its pins | 200 |
-| POST | `/boards/{id}/pins` | yes | Save an artwork | 201 |
-| PATCH | `/pins/{id}` | yes | Edit a pin's note | 200 |
-| DELETE | `/pins/{id}` | yes | Remove a pin | 200 |
-| GET | `/search?q=&page=` | yes | Search artworks (proxied) | 200 |
-| GET | `/health` | no | Liveness check | 200 |
+```bash
+python migrate.py
+python seed.py
+uvicorn main:app --reload --port 8000
+```
 
-Error codes: 400 validation, 401 missing/invalid token or bad login, 404 not found, 409 duplicate
-(email already registered, or artwork already on that board), 502 external API failure.
+Frontend, in a second terminal:
 
-## Deployment
+```bash
+cd frontend
+copy .env.example .env.local
+npm install
+npm run dev
+```
 
-1. **Database:** create a Supabase/Neon project; run `python migrate.py` with its connection string.
-   Use the *pooled / IPv4* connection string (Render's free tier has no IPv6) and keep `sslmode=require`.
-2. **Backend (Render web service):** root `backend`, build `pip install -r requirements.txt`,
-   start `uvicorn main:app --host 0.0.0.0 --port $PORT`. Env vars: `DATABASE_URL`, `JWT_SECRET`,
-   `CORS_ORIGINS=<your Vercel URL>` (no trailing slash).
-3. **Frontend (Vercel):** root `frontend`, env var `NEXT_PUBLIC_API_URL=<Render URL>`.
-4. Update `CORS_ORIGINS` on Render with the final Vercel URL, redeploy, then run `python seed.py` against the hosted DB.
+Set `NEXT_PUBLIC_API_URL` in `.env.local` to `http://localhost:8000`, and the app runs at http://localhost:3000.
 
-## Key decisions and trade-offs
+## API endpoints
 
-- **Raw SQL with psycopg + `schema.sql`** instead of an ORM: the schema is small, and the queries are easy to read and explain.
-- **Other users' boards return 404, not 403**, so the API doesn't reveal which ids exist.
-- **JWT in `localStorage`:** simple and fine for this scope, but exposed to XSS. With more time I'd use httpOnly cookies.
-- **Pins store a copy** of title/artist/image URL, so a board still renders if the external API is down.
-- **Data model is the suggested one**, with `ON DELETE CASCADE` and `unique(board_id, external_id)`.
-- **One connection per request** (`autocommit`) rather than a pool: fine for the free tier and low traffic.
+- `POST /auth/register`, `POST /auth/login`: create an account or log in, returns a token
+- `GET /boards`, `POST /boards`: list my boards, create one
+- `GET /boards/{id}`, `PUT /boards/{id}`, `DELETE /boards/{id}`: read, update or delete a board
+- `POST /boards/{id}/pins`: save an artwork to a board
+- `PATCH /pins/{id}`, `DELETE /pins/{id}`: edit a pin's note, remove a pin
+- `GET /search?q=&page=`: search the museum collection, 12 results per page
+- `GET /img/{image_id}`: image proxy (explained below)
+- `GET /health`: health check
 
-## Not finished / next steps
+Everything except register, login, `/img` and `/health` needs a token. Status codes: 400 for bad input, 401 for a missing or invalid token, 404 for anything not found (including other people's boards), 409 for duplicates, 502 when the museum API is down.
 
-- No automated tests yet. I'd add pytest for auth and ownership checks first.
-- No refresh tokens or logout-everywhere; no rate limiting on login.
-- No tags, reordering, or share links. I'd add public read-only board links first.
-- Search results aren't cached.
+## Decisions I made
 
-## AI tools disclosure
+- **Plain SQL instead of an ORM.** The schema is small, and I wanted every query to be easy to read and explain. The tables are in `backend/schema.sql`, using the suggested model. Boards delete their pins with them, and the same artwork can't be pinned to a board twice.
+- **404 instead of 403 for other people's boards.** That way the API doesn't reveal which board ids exist.
+- **Images go through my backend.** The museum's image server tells browsers not to show its pictures on other sites, so loading them directly broke. The `/img` route fetches them and serves them from my own domain. It's public because an `<img>` tag can't send a token, and it only accepts a strict image id, so it can't fetch anything else.
+- **Pins keep a copy of the title, artist and image URL**, so a board still works if the museum API is down.
+- **Supabase's pooler connection.** Render's free tier has no IPv6 and Supabase's direct connection is IPv6-only, so the deployed API couldn't reach the database until I switched.
+- **JWT in localStorage.** Simple, but exposed to XSS. With more time I'd use httpOnly cookies.
 
-> **Edit this to be accurate before submitting.** Example: "I used Claude (Anthropic) to generate the initial
-> scaffold of the backend and frontend. I then ran, reviewed and modified it, and wrote/checked <X>.
-> Part A (APTITUDE.md) was done without any AI tools, in a single timed sitting."
+## What I didn't finish
+
+- No automated tests. API tests for auth and the ownership checks would come first.
+- None of the optional extras.
+- No rate limiting on login and no refresh tokens.
+- The layout reflows on small screens but isn't tuned for phones yet.
+- `npm audit` flags a couple of frontend dependencies that I haven't looked into yet.
+- I committed in larger chunks than I'd like.
+
+## AI tools
+
+I used Claude (Anthropic) to write the first version of the backend and frontend, and to help debug along the way. I set up the database, Render and Vercel, tested the app locally and on the live site, and fixed the CORS, image and database-connection issues from the browser console and server logs.
